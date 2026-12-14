@@ -79,7 +79,7 @@ jobs:
           export ALLOW_MISSING_DEPENDENCIES=true
           export LC_ALL=C
           source build/envsetup.sh
-          lunch twrp_OPWWE231-eng
+          lunch twrp_OPWWE231-trunk_staging-eng
           m recoveryimage -j"$(nproc)"
           ls -la out/target/product/OPWWE231/*.img
           echo "=== 诊断: recovery root ==="
