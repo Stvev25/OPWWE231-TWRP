@@ -1,5 +1,10 @@
 # OnePlus Watch 2 (OPWWE231) - TWRP 挂载表
 # mount_point        fstype   device                                    flags
+#
+# 下面 /vendor_boot、/init_boot、/recovery 三条已由原厂 recovery.fstab 证实存在
+# （原厂 fstab 里同样列了这三个 by-name 条目），不是猜的。
+# 但"A-only + 独立 recovery 分区"这一点要看实机：stock recovery.img 里 kernel_size=0、
+# 只有 ramdisk，说明进 recovery 时内核来自 boot 分区。
 
 # ---- 动态分区（super 内） ----
 /system_root         ext4     /dev/block/mapper/system                  flags=display="System";logical;backup=1;fsflags=ro

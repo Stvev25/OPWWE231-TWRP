@@ -1,8 +1,12 @@
-# 说明：实际出包用的是 twrp_builder 仓库的 nabu.yml（docker ubuntu:20.04 + 托管 runner）。
-# 本文件仅作"设备树自包含构建"的参考模板，默认不随 push 触发：
-#   1) 托管 runner 已没有 ubuntu-20.04/22.04 镜像，宿主机直接编会缺 focal 依赖
-#   2) AOSP 全量源码 30GB+，默认 runner 磁盘放不下
-# 需要时在 Actions 页面手动 Run workflow。
+# OPWWE231（OnePlus Watch 2）自包含云编译
+#
+# 基线固定为 twrp-14（AOSP android-14.0.0_r17）。原因：
+#   twrp-14 的 lunch 只接受两段式 <product>-<variant>，源码里没有 release config 机制；
+#   twrp-14.1（r67）起 lunch 强制三段式并要求 product 声明 release config，
+#   TWRP 的 product 没声明 -> "No release config found for TARGET_RELEASE: ... Available releases are: ."
+#   本树没有也不打算引入 release config，所以不要随手换分支。
+#
+# 手动在 Actions 页面 Run workflow。
 name: Build TWRP (OPWWE231) [manual]
 
 on:
@@ -32,6 +36,7 @@ jobs:
 
       - name: Aggressive disk cleanup
         run: |
+          set -euo pipefail
           sudo rm -rf /usr/share/dotnet /usr/share/swift /usr/local/.ghcup /opt/ghc \
                       /usr/local/share/boost /usr/local/lib/android /opt/hostedtoolcache \
                       /usr/local/aws-cli /usr/local/share/aws /imagegeneration \
@@ -40,8 +45,10 @@ jobs:
           sudo swapoff -a 2>/dev/null || true
           sudo rm -f /swapfile 2>/dev/null || true
           df -h /
+
       - name: Install build dependencies
         run: |
+          set -euo pipefail
           sudo apt-get update
           for p in git gnupg flex bison build-essential zip unzip curl wget \
                    zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 \
@@ -60,32 +67,63 @@ jobs:
 
       - name: repo init and sync (TWRP 14 minimal manifest)
         run: |
+          set -euo pipefail
           mkdir -p "$GITHUB_WORKSPACE/twrp"
           cd "$GITHUB_WORKSPACE/twrp"
           repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-14
           repo sync -j"$(nproc)" -c --no-clone-bundle --no-tags --force-sync
           df -h /
 
+      # 早失败：基线不对的话，后面 lunch 一定会以 release config 报错收场，
+      # 不如在这里直接说清楚原因。
+      - name: Verify build baseline
+        run: |
+          set -euo pipefail
+          cd twrp
+          want=refs/tags/android-14.0.0_r17
+          got=$(git -C build/make rev-parse --short HEAD 2>/dev/null || echo unknown)
+          echo "build/make = $got (twrp-14 基线应为 $want 对应的提交)"
+          if [ -f build/make/core/release_config.mk ]; then
+            echo "::error::源码基线带 release config（twrp-14.1 / A15+），不能用两段式 lunch。请把 repo init 的分支改回 -b twrp-14。"
+            exit 1
+          fi
+          echo "OK: 基线无 release config，使用两段式 lunch。"
+
       - name: Install device tree
         run: |
+          set -euo pipefail
           mkdir -p twrp/device/oneplus
-          rsync -a --exclude .git --exclude .github --exclude twrp --exclude out --exclude "*.zip" "$GITHUB_WORKSPACE/" twrp/device/oneplus/OPWWE231/
+          rsync -a --exclude .git --exclude .github --exclude twrp --exclude out --exclude "*.zip" \
+                "$GITHUB_WORKSPACE/" twrp/device/oneplus/OPWWE231/
           chmod +x twrp/device/oneplus/OPWWE231/recovery/root/system/bin/* || true
-          find twrp/device/oneplus/OPWWE231 -maxdepth 2 -type d | sort
+          chmod +x twrp/device/oneplus/OPWWE231/tools/*.py || true
+          ls twrp/device/oneplus/OPWWE231
 
       - name: Build recoveryimage
         run: |
+          set -euo pipefail
           cd twrp
           export ALLOW_MISSING_DEPENDENCIES=true
           export LC_ALL=C
           source build/envsetup.sh
-          lunch twrp_OPWWE231-trunk_staging-eng
+          lunch twrp_OPWWE231-eng
           m recoveryimage -j"$(nproc)"
           ls -la out/target/product/OPWWE231/*.img
           echo "=== 诊断: recovery root ==="
           du -sh out/target/product/OPWWE231/recovery/root || true
           ls out/target/product/OPWWE231/recovery/root/system/bin | head -10 || true
           ls -la out/target/product/OPWWE231/recovery/root/system/bin/twrp 2>/dev/null || echo "!! 没有 twrp"
+
+      - name: Check image fits partition
+        run: |
+          set -euo pipefail
+          img=twrp/out/target/product/OPWWE231/recovery.img
+          size=$(stat -c%s "$img")
+          limit=$(grep -oP 'BOARD_RECOVERYIMAGE_PARTITION_SIZE\s*:=\s*\K[0-9]+' twrp/device/oneplus/OPWWE231/BoardConfig.mk)
+          echo "recovery.img = $size bytes / BoardConfig 上限 = $limit bytes"
+          if [ "$size" -gt "$limit" ]; then
+            echo "::warning::镜像超出 BoardConfig 里声明的分区大小，刷入前必须用真实 GPT 复核"
+          fi
 
       - name: Upload flashable image
         uses: actions/upload-artifact@v4

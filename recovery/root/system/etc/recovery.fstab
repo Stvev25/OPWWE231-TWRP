@@ -42,9 +42,12 @@ vendor_dlkm                                /vendor_dlkm    ext4    ro,barrier=1,
 system_dlkm                                /system_dlkm    ext4    ro,barrier=1,discard                                            wait,logical,first_stage_mount
 /dev/block/bootdevice/by-name/cache        /cache          ext4    noatime,nosuid,nodev,barrier=1,data=ordered                     wait,check
 /dev/block/bootdevice/by-name/metadata     /metadata       ext4    noatime,nosuid,nodev,discard                                    wait,formattable
-/dev/block/bootdevice/by-name/userdata                  /data                  f2fs    noatime,nosuid,nodev,discard,reserve_root=32768,resgid=1065,fsync_mode=nobarrier,inlinecrypt    latemount,wait,check,formattable,fileencryption=aes-256-xts:aes-256-cts:v2+emmc_optimized+wrappedkey_v0,keydirectory=/metadata/vold/metadata_encryption,metadata_encryption=aes-256-xts:wrappedkey_v0,quota,reservedsize=128M,sysfs_path=/sys/devices/platform/soc/4744000.sdhci,checkpoint=fs
+/dev/block/bootdevice/by-name/userdata                  /data                  f2fs    noatime,nosuid,nodev,discard,reserve_root=32768,resgid=1065,fsync_mode=nobarrier,inlinecrypt    latemount,wait,check,formattable,fileencryption=aes-256-xts:aes-256-cts:v2+emmc_optimized+wrappedkey_v0,keydirectory=/metadata/vold/metadata_encryption,metadata_encryption=aes-256-xts:wrappedkey_v0,quota,reservedsize=128M,checkpoint=fs
 #/dev/block/bootdevice/by-name/userdata     /data           f2fs    noatime,nosuid,nodev,discard,reserve_root=32768,resgid=1065,fsync_mode=nobarrier latemount,wait,check,formattable,encryptable=footer,quota,reservedsize=128M,checkpoint=fs
-/dev/block/mmcblk1p1                       /sdcard         vfat    nosuid,nodev                                                    wait
+# /sdcard：原厂 fstab 里本来就有这条（Qualcomm 模板遗留），但本机没有 mmcblk1
+# （存储走 4744000.sdhci 的 eMMC），留着只会在日志里刷 "Failed to mount /sdcard"。
+# 想和原厂完全一致可以放开；排障时建议保持注释。
+#/dev/block/mmcblk1p1                       /sdcard         vfat    nosuid,nodev                                                    wait
 /dev/block/bootdevice/by-name/boot         /boot           emmc    defaults                                                        defaults
 /dev/block/bootdevice/by-name/vendor_boot  /vendor_boot    emmc    defaults                                                        defaults
 /dev/block/bootdevice/by-name/init_boot    /init_boot      emmc    defaults                                                        defaults
