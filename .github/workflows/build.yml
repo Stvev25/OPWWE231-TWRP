@@ -91,9 +91,11 @@ jobs:
           else
             echo "::warning::基线不带 release config 机制，三段式 lunch 可能被拒。"
           fi
-          test -f device/oneplus/OPWWE231/release/release_config_map.mk \
-            || { echo "::error::设备树的 release/release_config_map.mk 没有就位"; exit 1; }
-          echo "release map 就位：$(ls device/oneplus/OPWWE231/release/)"
+          # 设备树要等到下一步才拷进源码树，这里只查工作区里的源文件
+          test -f "$GITHUB_WORKSPACE/release/release_config_map.mk" \
+            || { echo "::error::仓库里缺 release/release_config_map.mk，trunk_staging 会解析不到"; exit 1; }
+          test -f "$GITHUB_WORKSPACE/release/trunk_staging.scl" \
+            || { echo "::error::仓库里缺 release/trunk_staging.scl"; exit 1; }
 
       - name: Install device tree
         run: |
@@ -104,6 +106,9 @@ jobs:
           chmod +x twrp/device/oneplus/OPWWE231/recovery/root/system/bin/* || true
           chmod +x twrp/device/oneplus/OPWWE231/tools/*.py || true
           ls twrp/device/oneplus/OPWWE231
+          # 关键：build/make 会 wildcard device/*/*/release/release_config_map.mk，
+          # 这里必须落到源码树里，否则 lunch 报 "No release config found ..."
+          ls -l twrp/device/oneplus/OPWWE231/release/
 
       - name: Build recoveryimage
         run: |
