@@ -112,7 +112,10 @@ jobs:
 
       - name: Build recoveryimage
         run: |
-          set -euo pipefail
+          # 这里不能开 set -u：AOSP 的 envsetup.sh 会引用未定义变量（TOP 等），
+          # 开了 -u 会直接 "TOP: unbound variable" 退出。
+          set -eo pipefail
+          set +u
           cd twrp
           export ALLOW_MISSING_DEPENDENCIES=true
           export LC_ALL=C
