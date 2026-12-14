@@ -1,13 +1,16 @@
 # OPWWE231（OnePlus Watch 2）自包含云编译
 #
-# 基线：manifest 用 -b twrp-14，但注意它不是纯 AOSP 14.0.0_r17 ——
-#   twrp-default.xml 把 build/make 换成了 TeamWin/android_build@android-14.1
-#   （AOSP android-14.0.0_r67 派生），那一版：
-#     1) lunch 强制三段式 <product>-<release>-<variant>；
-#     2) release config 名单来自 wildcard 扫描，manifest 里没有 build/release 仓库，
-#        所以必须由设备树的 release/release_config_map.mk 自己声明 trunk_staging，
-#        否则报 "No release config found for TARGET_RELEASE: trunk_staging. Available releases are: ."
-#   这两条都已经在设备树里解决，别把 lunch 改回两段式。
+# 基线：minimal-manifest-twrp 的 **twrp-14.1** 分支（AOSP android-14.0.0_r67 派生）。
+#   为什么不是 twrp-14：twrp-14 的 twrp-default.xml 只把 build/make 换成
+#   TeamWin/android_build@android-14.1，build/soong 和 prebuilts 仍是 r17 那一代，
+#   不配套，lunch 会在 release_config.mk:237 报
+#   "out/starlark_results/...scl.mk: No such file or directory"（旧 ckati 不认 KATI_shell_no_rerun）。
+#   twrp-14.1 里 build/make / build/soong / bootable/recovery 全是 android-14.1，自洽。
+#
+# 该基线的两个特点（都已在设备树里处理，别改回去）：
+#   1) lunch 强制三段式 <product>-<release>-<variant>；
+#   2) TARGET_RELEASE 必须能解析到 release config；manifest 自带 build/release，
+#      设备树也自带 release/release_config_map.mk 声明 trunk_staging（双保险）。
 #
 # 手动在 Actions 页面 Run workflow。
 name: Build TWRP (OPWWE231) [manual]
@@ -68,34 +71,42 @@ jobs:
           sudo install -m 755 /tmp/repo /usr/local/bin/repo
           gcc --version | head -1; python3 --version; repo --version | head -1
 
-      - name: repo init and sync (TWRP 14 minimal manifest)
+      - name: repo init and sync (TWRP 14.1 minimal manifest)
         run: |
           set -euo pipefail
           mkdir -p "$GITHUB_WORKSPACE/twrp"
           cd "$GITHUB_WORKSPACE/twrp"
-          repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-14
+          repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-14.1
           repo sync -j"$(nproc)" -c --no-clone-bundle --no-tags --force-sync
           df -h /
 
-      # 打印基线信息，并确认设备树自带的 release config 会被 build 扫到。
-      # 背景：twrp-14 manifest 的 twrp-default.xml 把 build/make 换成
-      # TeamWin/android_build@android-14.1（AOSP 14 QPR3 派生），带 release config 机制，
-      # 而 manifest 里没有 build/release 仓库 -> 必须靠设备树的 release/release_config_map.mk。
+      # 为什么要用 twrp-14.1 而不是 twrp-14：
+      #   twrp-14 的 twrp-default.xml 把 build/make 换成了 TeamWin/android_build@android-14.1，
+      #   但 build/soong 还是 android-14、prebuilts 还是 r17 那一套，三者不配套 ——
+      #   实测 lunch 直接死在 release_config.mk:237：
+      #     out/starlark_results/out_release_config_entrypoint.scl.mk: No such file or directory
+      #   （旧 ckati 不认 KATI_shell_no_rerun，命令没跑，产物文件自然不存在）。
+      #   twrp-14.1 里 build/make + build/soong + bootable/recovery 全是 android-14.1，自洽。
       - name: Verify build baseline
         run: |
           set -euo pipefail
           cd twrp
-          echo "build/make = $(git -C build/make rev-parse --short HEAD 2>/dev/null || echo unknown)"
+          echo "build/make  = $(git -C build/make rev-parse --short HEAD 2>/dev/null || echo unknown)"
+          echo "build/soong = $(git -C build/soong rev-parse --short HEAD 2>/dev/null || echo unknown)"
           if [ -f build/make/core/release_config.mk ]; then
             echo "基线带 release config 机制（TeamWin android-14.1），lunch 用三段式。"
           else
             echo "::warning::基线不带 release config 机制，三段式 lunch 可能被拒。"
           fi
+          # make 与 soong 必须同代，否则 out/rbcrun 之类的工具对不上
+          grep -q "soong_build_go rbcrun" build/soong/soong_ui.bash \
+            || { echo "::error::build/soong 与 build/make 不配套（soong_ui 不生成 out/rbcrun）"; exit 1; }
           # 设备树要等到下一步才拷进源码树，这里只查工作区里的源文件
           test -f "$GITHUB_WORKSPACE/release/release_config_map.mk" \
             || { echo "::error::仓库里缺 release/release_config_map.mk，trunk_staging 会解析不到"; exit 1; }
           test -f "$GITHUB_WORKSPACE/release/trunk_staging.scl" \
             || { echo "::error::仓库里缺 release/trunk_staging.scl"; exit 1; }
+          ls -l prebuilts/build-tools/linux-x86/bin/ckati || true
 
       - name: Install device tree
         run: |

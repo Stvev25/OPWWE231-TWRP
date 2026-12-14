@@ -23,10 +23,10 @@ recovery.img，行为等价。
 
 ## 编译
 
-manifest 用 **twrp-14** 分支，`lunch` 用**三段式** `twrp_OPWWE231-trunk_staging-eng`：
+manifest 用 **twrp-14.1** 分支，`lunch` 用**三段式** `twrp_OPWWE231-trunk_staging-eng`：
 
 ```bash
-repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-14
+repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-14.1
 repo sync -j8
 
 mkdir -p device/oneplus
@@ -39,22 +39,27 @@ m recoveryimage
 
 产物：`out/target/product/OPWWE231/recovery.img`（内核 43.5 MB + ramdisk，约 56 MB < 68 MB 分区）。
 
-### 为什么不写两段式 `twrp_OPWWE231-eng`
+### 为什么是 twrp-14.1 + 三段式
 
-`twrp-14` 这个名字有欺骗性——它不是纯 AOSP 14.0.0_r17。它的 `twrp-default.xml` 把
-`build/make` 换成了 **`TeamWin/android_build@android-14.1`**（AOSP android-14.0.0_r67 派生），
-那一版：
+`twrp-14` 分支不能用的原因不是"版本太新"，而是**它自己是拼接坏的**：那份 `twrp-default.xml`
+只把 `build/make` 换成 `TeamWin/android_build@android-14.1`（AOSP 14 QPR3 派生），
+`build/soong` 和 `prebuilts` 还留在 r17 那一代。后果是 `lunch` 直接死在
 
-1. `lunch` 强制 `<product>-<release>-<variant>`，两段式直接 `Invalid lunch combo`；
-2. release config 名单是空的（manifest 里没有 `build/release` 仓库），任何 release 名都报
-   `No release config found for TARGET_RELEASE: ... Available releases are: .`
+```
+build/make/core/release_config.mk:237: error:
+out/starlark_results/out_release_config_entrypoint.scl.mk: No such file or directory
+```
 
-第 2 条靠本仓库的 `release/release_config_map.mk` 解决：`release_config.mk` 会 wildcard 扫描
-`device/*/*/release/release_config_map.mk`，我们把自己声明的 `trunk_staging` 注册进去，
-且 `values = []` 不覆盖任何构建 flag，避免 AOSP 的取值影响 TWRP 产物。
+——14.1 的 make 用 `KATI_shell_no_rerun` 去生成 release config 的中间文件，r17 时代的 ckati
+不认这个宏，命令根本没执行，产物文件当然不存在。
 
-所以：**基线和 lunch 必须配套**（twrp-14 + 三段式 + 设备树自带 release map）。
-云编译见 `.github/workflows/build.yml`，里面有基线自检会核对这两点。
+`twrp-14.1` 里 `build/make` / `build/soong` / `bootable/recovery` 全是 `android-14.1`，自洽；
+它的 `default.xml` 也带 `build/release` 仓库，release config 名单本来就有 `trunk_staging`。
+本仓库的 `release/release_config_map.mk` 是双保险（同名允许重复声明），`values = []`
+不覆盖任何构建 flag，避免 AOSP 取值影响 TWRP 产物。
+
+所以：**基线和 lunch 必须配套**（twrp-14.1 + 三段式 + 设备树自带 release map）。
+云编译见 `.github/workflows/build.yml`，里面有基线自检会核对这几点。
 
 ## 刷入 / 回滚
 
