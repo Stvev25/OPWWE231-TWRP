@@ -1,10 +1,13 @@
 # OPWWE231（OnePlus Watch 2）自包含云编译
 #
-# 基线固定为 twrp-14（AOSP android-14.0.0_r17）。原因：
-#   twrp-14 的 lunch 只接受两段式 <product>-<variant>，源码里没有 release config 机制；
-#   twrp-14.1（r67）起 lunch 强制三段式并要求 product 声明 release config，
-#   TWRP 的 product 没声明 -> "No release config found for TARGET_RELEASE: ... Available releases are: ."
-#   本树没有也不打算引入 release config，所以不要随手换分支。
+# 基线：manifest 用 -b twrp-14，但注意它不是纯 AOSP 14.0.0_r17 ——
+#   twrp-default.xml 把 build/make 换成了 TeamWin/android_build@android-14.1
+#   （AOSP android-14.0.0_r67 派生），那一版：
+#     1) lunch 强制三段式 <product>-<release>-<variant>；
+#     2) release config 名单来自 wildcard 扫描，manifest 里没有 build/release 仓库，
+#        所以必须由设备树的 release/release_config_map.mk 自己声明 trunk_staging，
+#        否则报 "No release config found for TARGET_RELEASE: trunk_staging. Available releases are: ."
+#   这两条都已经在设备树里解决，别把 lunch 改回两段式。
 #
 # 手动在 Actions 页面 Run workflow。
 name: Build TWRP (OPWWE231) [manual]
@@ -74,20 +77,23 @@ jobs:
           repo sync -j"$(nproc)" -c --no-clone-bundle --no-tags --force-sync
           df -h /
 
-      # 早失败：基线不对的话，后面 lunch 一定会以 release config 报错收场，
-      # 不如在这里直接说清楚原因。
+      # 打印基线信息，并确认设备树自带的 release config 会被 build 扫到。
+      # 背景：twrp-14 manifest 的 twrp-default.xml 把 build/make 换成
+      # TeamWin/android_build@android-14.1（AOSP 14 QPR3 派生），带 release config 机制，
+      # 而 manifest 里没有 build/release 仓库 -> 必须靠设备树的 release/release_config_map.mk。
       - name: Verify build baseline
         run: |
           set -euo pipefail
           cd twrp
-          want=refs/tags/android-14.0.0_r17
-          got=$(git -C build/make rev-parse --short HEAD 2>/dev/null || echo unknown)
-          echo "build/make = $got (twrp-14 基线应为 $want 对应的提交)"
+          echo "build/make = $(git -C build/make rev-parse --short HEAD 2>/dev/null || echo unknown)"
           if [ -f build/make/core/release_config.mk ]; then
-            echo "::error::源码基线带 release config（twrp-14.1 / A15+），不能用两段式 lunch。请把 repo init 的分支改回 -b twrp-14。"
-            exit 1
+            echo "基线带 release config 机制（TeamWin android-14.1），lunch 用三段式。"
+          else
+            echo "::warning::基线不带 release config 机制，三段式 lunch 可能被拒。"
           fi
-          echo "OK: 基线无 release config，使用两段式 lunch。"
+          test -f device/oneplus/OPWWE231/release/release_config_map.mk \
+            || { echo "::error::设备树的 release/release_config_map.mk 没有就位"; exit 1; }
+          echo "release map 就位：$(ls device/oneplus/OPWWE231/release/)"
 
       - name: Install device tree
         run: |
@@ -106,7 +112,7 @@ jobs:
           export ALLOW_MISSING_DEPENDENCIES=true
           export LC_ALL=C
           source build/envsetup.sh
-          lunch twrp_OPWWE231-eng
+          lunch twrp_OPWWE231-trunk_staging-eng
           m recoveryimage -j"$(nproc)"
           ls -la out/target/product/OPWWE231/*.img
           echo "=== 诊断: recovery root ==="

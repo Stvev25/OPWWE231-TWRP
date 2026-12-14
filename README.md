@@ -23,7 +23,7 @@ recovery.img，行为等价。
 
 ## 编译
 
-只支持 **twrp-14** 分支，`lunch` 必须是**两段式**：
+manifest 用 **twrp-14** 分支，`lunch` 用**三段式** `twrp_OPWWE231-trunk_staging-eng`：
 
 ```bash
 repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-14
@@ -33,21 +33,28 @@ mkdir -p device/oneplus
 git clone <本仓库> device/oneplus/OPWWE231
 
 source build/envsetup.sh
-lunch twrp_OPWWE231-eng
+lunch twrp_OPWWE231-trunk_staging-eng
 m recoveryimage
 ```
 
 产物：`out/target/product/OPWWE231/recovery.img`（内核 43.5 MB + ramdisk，约 56 MB < 68 MB 分区）。
 
-为什么不能写成 `twrp_OPWWE231-trunk_staging-eng`：
+### 为什么不写两段式 `twrp_OPWWE231-eng`
 
-- `twrp-14`（r17）的 `lunch` 只接受 `<product>-<variant>`，写三段会直接判为非法组合；
-- `twrp-14.1`（r67）起 `lunch` 强制三段式，且要求 product 能解析出 release config，
-  TWRP 的 product 没声明，于是必然报
-  `No release config found for TARGET_RELEASE: trunk_staging. Available releases are: .`
+`twrp-14` 这个名字有欺骗性——它不是纯 AOSP 14.0.0_r17。它的 `twrp-default.xml` 把
+`build/make` 换成了 **`TeamWin/android_build@android-14.1`**（AOSP android-14.0.0_r67 派生），
+那一版：
 
-**基线和 lunch 必须配套**，各改一半就必然报上面那条。云编译见 `.github/workflows/build.yml`，
-里面加了基线自检，选错分支会在 sync 之后立刻报错退出。
+1. `lunch` 强制 `<product>-<release>-<variant>`，两段式直接 `Invalid lunch combo`；
+2. release config 名单是空的（manifest 里没有 `build/release` 仓库），任何 release 名都报
+   `No release config found for TARGET_RELEASE: ... Available releases are: .`
+
+第 2 条靠本仓库的 `release/release_config_map.mk` 解决：`release_config.mk` 会 wildcard 扫描
+`device/*/*/release/release_config_map.mk`，我们把自己声明的 `trunk_staging` 注册进去，
+且 `values = []` 不覆盖任何构建 flag，避免 AOSP 的取值影响 TWRP 产物。
+
+所以：**基线和 lunch 必须配套**（twrp-14 + 三段式 + 设备树自带 release map）。
+云编译见 `.github/workflows/build.yml`，里面有基线自检会核对这两点。
 
 ## 刷入 / 回滚
 

@@ -1,0 +1,8 @@
+"""OPWWE231 的 trunk_staging 配置：不设置任何构建 flag。
+
+TWRP build（TeamWin/android_build@android-14.1）在 core/release_config.mk 里会把
+release_config_map.mk 声明的文件当作 starlark 模块 load 进来，要求导出 `values`。
+空列表 = 不覆盖任何 flag，只是让 release config 检查通过。
+"""
+
+values = []
