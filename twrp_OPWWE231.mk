@@ -1,0 +1,27 @@
+#
+# TWRP product config - OnePlus Watch 2 (OPWWE231)
+#
+
+$(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
+
+$(call inherit-product, vendor/twrp/config/common.mk)
+$(call inherit-product, device/oneplus/OPWWE231/device.mk)
+
+PRODUCT_USE_DYNAMIC_PARTITIONS := true
+PRODUCT_BUILD_SUPER_PARTITION := false
+
+PRODUCT_DEVICE := OPWWE231
+PRODUCT_NAME := twrp_OPWWE231
+PRODUCT_BRAND := OnePlus
+PRODUCT_MODEL := OPWWE231
+PRODUCT_MANUFACTURER := OnePlus
+
+PRODUCT_BUILD_PROP_OVERRIDES += \
+    PRIVATE_BUILD_DESC="OPWWE231-user 14 AW2A.240903.001.A3.OPWWE231_11_A.190.260521 01 release-keys" \
+    PRODUCT_NAME=OPWWE231 \
+    PRODUCT_DEVICE=OPWWE231 \
+    PRODUCT_MODEL=OPWWE231 \
+    PRODUCT_BRAND=OnePlus \
+    PRODUCT_MANUFACTURER=OnePlus
+
+BUILD_FINGERPRINT := OnePlus/OPWWE231/OPWWE231:14/AW2A.240903.001.A3.OPWWE231_11_A.190.260521/01:user/release-keys

@@ -1,0 +1,21 @@
+# OnePlus Watch 2 (OPWWE231) - TWRP 挂载表
+# mount_point        fstype   device                                    flags
+
+# ---- 动态分区（super 内） ----
+/system_root         ext4     /dev/block/mapper/system                  flags=display="System";logical;backup=1;fsflags=ro
+/system_ext          ext4     /dev/block/mapper/system_ext              flags=display="System_ext";logical;backup=1;fsflags=ro
+/vendor              ext4     /dev/block/mapper/vendor                  flags=display="Vendor";logical;backup=1;fsflags=ro
+/product             ext4     /dev/block/mapper/product                 flags=display="Product";logical;backup=1;fsflags=ro
+/vendor_dlkm         ext4     /dev/block/mapper/vendor_dlkm             flags=display="Vendor_dlkm";logical;backup=1;fsflags=ro
+/system_dlkm         ext4     /dev/block/mapper/system_dlkm             flags=display="System_dlkm";logical;backup=1;fsflags=ro
+
+# ---- 物理分区 ----
+/super               emmc     /dev/block/bootdevice/by-name/super       flags=display="Super";backup=0;flashimg=1
+/boot                emmc     /dev/block/bootdevice/by-name/boot        flags=display="Boot";backup=1;flashimg=1
+/vendor_boot         emmc     /dev/block/bootdevice/by-name/vendor_boot flags=display="Vendor_boot";backup=1;flashimg=1
+/init_boot           emmc     /dev/block/bootdevice/by-name/init_boot   flags=display="Init_boot";backup=1;flashimg=1
+/recovery            emmc     /dev/block/bootdevice/by-name/recovery    flags=display="Recovery";backup=1;flashimg=1
+/misc                emmc     /dev/block/bootdevice/by-name/misc        flags=display="Misc";backup=0
+/cache               ext4     /dev/block/bootdevice/by-name/cache       flags=display="Cache";wipeingui;backup=1
+/metadata            ext4     /dev/block/bootdevice/by-name/metadata    flags=display="Metadata";backup=0
+/data                f2fs     /dev/block/bootdevice/by-name/userdata    flags=display="Data";backup=1;wipeingui
